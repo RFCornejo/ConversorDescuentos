@@ -6,7 +6,11 @@ Herramienta de escritorio desarrollada en **Python** con **CustomTkinter** para 
 
 ## 🚀 Características
 
-- **Cruce Automático O(1)**: Cruza catálogos de materiales y descuentos base con tablas de descuento de clientes (`T1`, `T2`, `T3`, `T4`, `T5`) y servicios (`R1`, `R2`, `R3`, `R4`).
+- **Cruce Automático O(1)**: Cruza catálogos de materiales y descuentos base con tablas de descuento (`T1`–`T5` en modo Estándar, o `L2`–`L3` en modo Lexus) y servicios (`R1`, `R2`, `R3`, `R4`).
+- **Modo Lexus (`L2` / `L3`)**:
+  - Permite seleccionar entre **Acceso 20** (exige código de cliente en Col. L, por defecto `1200002650`) y **Acceso 25** (no exige cliente).
+  - Lee las hojas `Tabla Descuentos L2` y `Tabla Descuentos L3` reflejando `L2` / `L3` en `Grupo Clien` (Col. K).
+  - Asigna automáticamente `Can Dist` (Col. F): para `L2` genera 8 filas por material (`D4` y `D5` con `R1`–`R4`) y para `L3` genera 4 filas con `D5`.
 - **Soporte Multi-Cliente**: Permite ingresar hasta 6 códigos de cliente (Columna L) en un solo proceso.
 - **Modos de Organización**:
   - **Consolidado**: Une todos los clientes en la misma serie de archivos con numeración correlativa en `ITEM`.

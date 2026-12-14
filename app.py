@@ -18,15 +18,18 @@ ctk.set_default_color_theme("blue")
 
 class ConversorGUI(ctk.CTk):
 
+    CLIENTE_LEXUS_DEFAULT = "1200002650"
+
     def __init__(self):
         super().__init__()
         self.title("Conversor Descuentos (SAP Z2D1)")
-        self.geometry("860x780")
-        self.minsize(840, 720)
+        self.geometry("860x835")
+        self.minsize(840, 780)
         self.resizable(True, True)
 
         self.ruta_excel = None
         self.entries_clientes = []
+        self._cliente_default_lexus = False
         self.crear_interfaz()
 
     def crear_interfaz(self):
@@ -62,9 +65,30 @@ class ConversorGUI(ctk.CTk):
         self.frame_params = ctk.CTkFrame(self)
         self.frame_params.pack(pady=6, padx=25, fill="x")
 
+        # Fila 0: Selector de Tipo de Proceso (Estándar vs Lexus)
+        self.frame_modo_op = ctk.CTkFrame(self.frame_params, fg_color="transparent")
+        self.frame_modo_op.pack(pady=(8, 4), padx=15, fill="x")
+
+        self.lbl_modo_op = ctk.CTkLabel(
+            self.frame_modo_op,
+            text="🚘 Tipo de proceso:",
+            font=("Segoe UI", 12, "bold")
+        )
+        self.lbl_modo_op.pack(side="left", padx=(0, 10))
+
+        self.var_modo_op = ctk.StringVar(value="Estándar (T1 - T5)")
+        self.seg_modo_op = ctk.CTkSegmentedButton(
+            self.frame_modo_op,
+            values=["Estándar (T1 - T5)", "Lexus (L2 - L3)"],
+            variable=self.var_modo_op,
+            font=("Segoe UI", 12, "bold"),
+            command=self.al_cambiar_modo_op
+        )
+        self.seg_modo_op.pack(side="left")
+
         # Fila 1: Parámetros de Datos (Fecha y Acceso)
         self.frame_fila1 = ctk.CTkFrame(self.frame_params, fg_color="transparent")
-        self.frame_fila1.pack(pady=(8, 4), padx=15, fill="x")
+        self.frame_fila1.pack(pady=(4, 4), padx=15, fill="x")
 
         # Fecha válida desde
         self.frame_fecha = ctk.CTkFrame(self.frame_fila1, fg_color="transparent")
@@ -106,6 +130,16 @@ class ConversorGUI(ctk.CTk):
         )
         self.entry_acceso.insert(0, "35")
         self.entry_acceso.pack()
+
+        self.var_acceso_lexus = ctk.StringVar(value="20")
+        self.seg_acceso_lexus = ctk.CTkSegmentedButton(
+            self.frame_acceso,
+            values=["20", "25"],
+            variable=self.var_acceso_lexus,
+            width=120,
+            font=("Segoe UI", 12, "bold"),
+            command=self.al_cambiar_acceso_lexus
+        )
 
         # Sección Clientes (Columna L 'Cliente') - Hasta 6 clientes
         self.frame_clientes_section = ctk.CTkFrame(self.frame_params, fg_color="transparent")
@@ -239,13 +273,17 @@ class ConversorGUI(ctk.CTk):
         # Fila Categorías de cliente
         self.lbl_grupos = ctk.CTkLabel(
             self.frame_params,
-            text="👥 Categorías de cliente a procesar:",
+            text="👥 Categorías de cliente a procesar (Col. K):",
             font=("Segoe UI", 12, "bold")
         )
         self.lbl_grupos.pack(pady=(2, 2))
 
-        self.frame_chk = ctk.CTkFrame(self.frame_params, fg_color="transparent")
-        self.frame_chk.pack(pady=(0, 6))
+        self.frame_grupos_container = ctk.CTkFrame(self.frame_params, fg_color="transparent")
+        self.frame_grupos_container.pack(pady=(0, 2))
+
+        # Checkboxes Estándar (T1 - T5)
+        self.frame_chk = ctk.CTkFrame(self.frame_grupos_container, fg_color="transparent")
+        self.frame_chk.pack()
 
         self.grupos_vars = {}
         for grupo in ['T1', 'T2', 'T3', 'T4', 'T5']:
@@ -258,6 +296,28 @@ class ConversorGUI(ctk.CTk):
             )
             chk.pack(side="left", padx=10)
             self.grupos_vars[grupo] = var
+
+        # Checkboxes Lexus (L2 - L3)
+        self.frame_chk_lexus = ctk.CTkFrame(self.frame_grupos_container, fg_color="transparent")
+        self.grupos_vars_lexus = {}
+        for grupo in ['L2', 'L3']:
+            var = ctk.BooleanVar(value=True)
+            chk = ctk.CTkCheckBox(
+                self.frame_chk_lexus,
+                text=grupo,
+                variable=var,
+                font=("Segoe UI", 12)
+            )
+            chk.pack(side="left", padx=16)
+            self.grupos_vars_lexus[grupo] = var
+
+        self.lbl_grupos_info = ctk.CTkLabel(
+            self.frame_params,
+            text="• Grupos T1 a T5 con Can Dist (Col. F) vacío",
+            font=("Segoe UI", 10, "italic"),
+            text_color="#88B4E7"
+        )
+        self.lbl_grupos_info.pack(pady=(0, 6))
 
         # Botón de Acción Principal
         self.btn_convertir = ctk.CTkButton(
@@ -277,9 +337,64 @@ class ConversorGUI(ctk.CTk):
         )
         self.estado.pack(pady=2)
 
+    def es_modo_lexus(self):
+        return "lexus" in self.var_modo_op.get().lower()
+
+    def _aplicar_cliente_default_si_vacio(self):
+        if not self.obtener_clientes():
+            self.entries_clientes[0].insert(0, self.CLIENTE_LEXUS_DEFAULT)
+            self._cliente_default_lexus = True
+
+    def _limpiar_cliente_default_lexus(self):
+        if self._cliente_default_lexus and self.obtener_clientes() == [self.CLIENTE_LEXUS_DEFAULT]:
+            self.entries_clientes[0].delete(0, "end")
+            self._cliente_default_lexus = False
+
+    def al_cambiar_modo_op(self, _valor=None):
+        if self.es_modo_lexus():
+            self.entry_acceso.pack_forget()
+            self.seg_acceso_lexus.pack()
+
+            self.frame_chk.pack_forget()
+            self.frame_chk_lexus.pack()
+
+            self.lbl_grupos_info.configure(
+                text="• L2 genera filas con Can Dist (Col. F) = D4 y D5 (8 filas) | • L3 genera solo D5 (4 filas)"
+            )
+            self.al_cambiar_acceso_lexus(self.var_acceso_lexus.get())
+        else:
+            self.seg_acceso_lexus.pack_forget()
+            self.entry_acceso.pack()
+
+            self.frame_chk_lexus.pack_forget()
+            self.frame_chk.pack()
+
+            self.lbl_grupos_info.configure(
+                text="• Grupos T1 a T5 con Can Dist (Col. F) vacío"
+            )
+            self.lbl_clientes_titulo.configure(
+                text="👤 Clientes (Col. L) - hasta 6 clientes (dejar vacíos los que no se usen):"
+            )
+            self._limpiar_cliente_default_lexus()
+
+    def al_cambiar_acceso_lexus(self, valor_acceso):
+        if not self.es_modo_lexus():
+            return
+        if valor_acceso == "20":
+            self.lbl_clientes_titulo.configure(
+                text=f"👤 Clientes (Col. L) - Obligatorio para Acceso 20 (por defecto {self.CLIENTE_LEXUS_DEFAULT}):"
+            )
+            self._aplicar_cliente_default_si_vacio()
+        else:
+            self.lbl_clientes_titulo.configure(
+                text="👤 Clientes (Col. L) - Opcional para Acceso 25 (dejar vacío si no aplica):"
+            )
+            self._limpiar_cliente_default_lexus()
+
     def limpiar_clientes(self):
         for ent in self.entries_clientes:
             ent.delete(0, "end")
+        self._cliente_default_lexus = False
 
     def obtener_clientes(self):
         clientes = []
@@ -309,8 +424,9 @@ class ConversorGUI(ctk.CTk):
             self.estado.configure(text="Archivo seleccionado correctamente")
 
     def obtener_grupos_seleccionados(self):
+        mapa = self.grupos_vars_lexus if self.es_modo_lexus() else self.grupos_vars
         return [
-            grupo for grupo, var in self.grupos_vars.items()
+            grupo for grupo, var in mapa.items()
             if var.get()
         ]
 
@@ -323,11 +439,13 @@ class ConversorGUI(ctk.CTk):
             )
             return
 
+        es_lexus = self.es_modo_lexus()
         grupos = self.obtener_grupos_seleccionados()
         if not grupos:
+            ejemplo = "L2, L3" if es_lexus else "T1, T2, etc."
             messagebox.showwarning(
                 "Categorías requeridas",
-                "Debes seleccionar al menos una categoría de cliente (T1, T2, etc.).",
+                f"Debes seleccionar al menos una categoría de cliente ({ejemplo}).",
                 parent=self
             )
             return
@@ -341,8 +459,20 @@ class ConversorGUI(ctk.CTk):
             )
             return
 
-        acceso = self.entry_acceso.get().strip() or "35"
+        if es_lexus:
+            acceso = self.var_acceso_lexus.get()
+        else:
+            acceso = self.entry_acceso.get().strip() or "35"
+
         clientes = self.obtener_clientes()
+        if es_lexus and acceso == "20" and not clientes:
+            messagebox.showwarning(
+                "Cliente requerido",
+                "En el modo Lexus con Acceso 20 es obligatorio ingresar al menos un código de cliente (Col. L).",
+                parent=self
+            )
+            return
+
         modo_clientes = self.var_modo_clientes.get()
 
         nombre_carpeta = self.entry_carpeta.get().strip()
@@ -371,11 +501,11 @@ class ConversorGUI(ctk.CTk):
 
         threading.Thread(
             target=self._procesar_en_background,
-            args=(self.ruta_excel, grupos, fecha_valida, acceso, clientes, modo_clientes, carpeta_destino, nombre_carpeta, formato_elegido),
+            args=(self.ruta_excel, grupos, fecha_valida, acceso, clientes, modo_clientes, carpeta_destino, nombre_carpeta, formato_elegido, es_lexus),
             daemon=True
         ).start()
 
-    def _procesar_en_background(self, ruta_excel, grupos, fecha_valida, acceso, clientes, modo_clientes, carpeta_destino, prefijo, formato):
+    def _procesar_en_background(self, ruta_excel, grupos, fecha_valida, acceso, clientes, modo_clientes, carpeta_destino, prefijo, formato, es_lexus=False):
         try:
             self.after(0, lambda: self.estado.configure(
                 text="⏳ Cargando datos del archivo Excel..."
@@ -402,7 +532,8 @@ class ConversorGUI(ctk.CTk):
                         tablas,
                         valido_desde=fecha_valida,
                         num_acceso=acceso,
-                        cliente=cli
+                        cliente=cli,
+                        modo_lexus=es_lexus
                     )
 
                     if resultado.empty:
@@ -438,7 +569,8 @@ class ConversorGUI(ctk.CTk):
                     tablas,
                     valido_desde=fecha_valida,
                     num_acceso=acceso,
-                    clientes=lista_clientes
+                    clientes=lista_clientes,
+                    modo_lexus=es_lexus
                 )
 
                 if not resultado.empty:
@@ -469,9 +601,11 @@ class ConversorGUI(ctk.CTk):
             formato_str = "Excel (.xlsx)" if formato == "xlsx" else "CSV (.csv)"
             clientes_str = ", ".join([f"'{c}'" if c else "(Vacío)" for c in lista_clientes])
             modo_str = "Separado por cliente" if es_separado else "Consolidado"
+            proceso_str = "Lexus (L2 - L3)" if es_lexus else "Estándar (T1 - T5)"
 
             msg = (
                 f"¡Conversión exitosa!\n\n"
+                f"• Tipo de proceso: {proceso_str}\n"
                 f"• Total de registros generados: {total_registros:,}\n"
                 f"• Clientes procesados ({total_clientes}): {clientes_str}\n"
                 f"• Organización: {modo_str}\n"

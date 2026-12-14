@@ -43,6 +43,18 @@ def _formatear_numero_negativo(val):
         return f"-{s}" if s else '0'
 
 
+def _obtener_canales_dist(grupo, modo_lexus=False):
+    """Retorna los valores de Canal de Distribución (Col. F 'Can Dist') según el grupo y modo."""
+    if not modo_lexus:
+        return ['']
+    grupo_upper = str(grupo).strip().upper()
+    if grupo_upper == 'L2':
+        return ['D4', 'D5']
+    if grupo_upper == 'L3':
+        return ['D5']
+    return ['']
+
+
 def cargar_datos_excel(ruta_excel, grupos_seleccionados):
     """Carga la hoja de Datos Iniciales y las tablas de descuento de los grupos seleccionados."""
     excel_file = pd.ExcelFile(ruta_excel, engine='openpyxl')
@@ -73,7 +85,12 @@ def cargar_datos_excel(ruta_excel, grupos_seleccionados):
         hoja_grupo = None
 
         for k, original in hojas_norm_map.items():
-            if f"tabla descuentos {grupo_norm}" in k or f"descuentos {grupo_norm}" in k or k == f"t{grupo_norm}":
+            if (
+                f"tabla descuentos {grupo_norm}" in k
+                or f"descuentos {grupo_norm}" in k
+                or k == f"t{grupo_norm}"
+                or k == grupo_norm
+            ):
                 hoja_grupo = original
                 break
 
@@ -93,9 +110,17 @@ def cargar_datos_excel(ruta_excel, grupos_seleccionados):
     return datos_iniciales, tablas_descuento
 
 
-def convertir_datos(datos_iniciales, tablas_descuento, valido_desde, num_acceso='35', cliente='', clientes=None):
+def convertir_datos(
+    datos_iniciales,
+    tablas_descuento,
+    valido_desde,
+    num_acceso='35',
+    cliente='',
+    clientes=None,
+    modo_lexus=False
+):
     """Cruza los datos iniciales con las tablas de descuento de forma optimizada O(1).
-    Soporta un cliente único o una lista de clientes (hasta N clientes).
+    Soporta un cliente único o una lista de clientes (hasta N clientes), así como el modo Lexus (L2/L3 con D4/D5).
     Todos los valores generados están estrictamente en formato Texto."""
     # Detectar nombres de columnas de 'Código' y 'DCTO'
     col_codigo = None
@@ -221,40 +246,42 @@ def convertir_datos(datos_iniciales, tablas_descuento, valido_desde, num_acceso=
                     continue
 
                 imp_str = descuentos['imp']
+                canales = _obtener_canales_dist(grupo, modo_lexus=modo_lexus)
 
-                for tipo_servicio in ['R1', 'R2', 'R3', 'R4']:
-                    lim_inf_str = descuentos.get(tipo_servicio)
-                    if lim_inf_str is None:
-                        continue
+                for can_dist in canales:
+                    for tipo_servicio in ['R1', 'R2', 'R3', 'R4']:
+                        lim_inf_str = descuentos.get(tipo_servicio)
+                        if lim_inf_str is None:
+                            continue
 
-                    fila = [
-                        str(item_counter),
-                        'Z2D1',
-                        acceso_str,
-                        'Z2D1',
-                        '',
-                        '',
-                        '',
-                        '',
-                        '',
-                        '',
-                        str(grupo),
-                        c_str,
-                        '',
-                        '',
-                        '',
-                        '',
-                        codigo_str,
-                        tipo_servicio,
-                        imp_str,
-                        '%',
-                        lim_inf_str,
-                        '0',
-                        valido_desde_str,
-                        '31.12.9999'
-                    ]
-                    lista_resultado.append(fila)
-                    item_counter += 1
+                        fila = [
+                            str(item_counter),
+                            'Z2D1',
+                            acceso_str,
+                            'Z2D1',
+                            '',
+                            can_dist,
+                            '',
+                            '',
+                            '',
+                            '',
+                            str(grupo),
+                            c_str,
+                            '',
+                            '',
+                            '',
+                            '',
+                            codigo_str,
+                            tipo_servicio,
+                            imp_str,
+                            '%',
+                            lim_inf_str,
+                            '0',
+                            valido_desde_str,
+                            '31.12.9999'
+                        ]
+                        lista_resultado.append(fila)
+                        item_counter += 1
 
     return pd.DataFrame(lista_resultado, columns=columnas_resultado)
 
